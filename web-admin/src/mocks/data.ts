@@ -12,6 +12,8 @@ import type {
   Rental,
   Role,
   Station,
+  TrafficDirection,
+  TrafficMessage,
   UserAccount,
 } from '../api/types.ts'
 
@@ -80,6 +82,7 @@ export const db = {
   rentals: [] as MockRental[],
   payments: [] as PaymentRecord[],
   audit: [] as AuditRecord[],
+  traffic: [] as TrafficMessage[],
   users: [
     { username: 'admin', role: 'ADMIN', status: 'ACTIVE', createdAt: iso(t0 - 40 * 24 * 60 * MIN), rentalCount: 0 },
     { username: 'user', role: 'USER', status: 'ACTIVE', createdAt: iso(t0 - 20 * 24 * 60 * MIN), rentalCount: 3 },
@@ -251,3 +254,156 @@ export function dashboard(): DashboardSummary {
     },
   }
 }
+
+// ---------- Bản tin MQTT cho tab Truyền thông ----------
+export const MOCK_BROKER = 'tcp://mosquitto:1883'
+export const MOCK_SUBSCRIPTIONS = ['tu/trang_thai/+', 'tu/kiem_tra/+', 'tu/log/+']
+const HEARTBEAT_MS = 15_000
+const TRAFFIC_CAP = 500
+let trafficSeq = 0
+const lastBeat: Record<string, number> = {}
+
+export function traffic(
+  direction: TrafficDirection,
+  topic: string | null,
+  payload: object | string,
+  at = Date.now(),
+) {
+  db.traffic.push({
+    id: ++trafficSeq,
+    direction,
+    topic,
+    payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
+    at: iso(at),
+  })
+  if (db.traffic.length > TRAFFIC_CAP) db.traffic.splice(0, db.traffic.length - TRAFFIC_CAP)
+}
+
+/** Sinh heartbeat 15 giây/lần cho các tủ online, giống ESP32 thật (device-sim). */
+export function tickHeartbeats(now = Date.now()) {
+  db.stations
+    .filter((s) => s.online)
+    .forEach((s) => {
+      let last = lastBeat[s.id] ?? now
+      while (last + HEARTBEAT_MS <= now) {
+        last += HEARTBEAT_MS
+        traffic('IN', `tu/kiem_tra/${s.id}`, { schemaVersion: 1, status: 'online', at: iso(last) }, last)
+      }
+      lastBeat[s.id] = last
+    })
+}
+
+export function stationTraffic(stationId: string): TrafficMessage[] {
+  return db.traffic
+    .filter((m) => m.topic === null || m.topic.endsWith(`/${stationId}`))
+    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime() || a.id - b.id)
+    .slice(-200)
+}
+
+/** Ghi sự kiện cửa từ micro-switch lên tu/trang_thai/<mã tủ>. */
+export function recordDoor(stationId: string, lockerNo: string, door: DoorState, at = Date.now()) {
+  traffic(
+    'IN',
+    `tu/trang_thai/${stationId}`,
+    { schemaVersion: 1, type: 'DOOR', eventId: crypto.randomUUID(), lockerNo, door, at: iso(at) },
+    at,
+  )
+}
+
+/**
+ * Ghi lệnh backend gửi xuống tu/dieu_khien/<mã tủ> (cùng định dạng MqttGateway), rồi giả lập
+ * tủ trả COMMAND_RESULT sau vài trăm mili giây. onAccepted chạy lúc tủ chấp nhận lệnh.
+ */
+export function recordCommand(
+  stationId: string,
+  action: 'OPEN' | 'PING',
+  lockerNo: string | undefined,
+  actionId: string,
+  onAccepted?: () => void,
+): string {
+  const cmdId = crypto.randomUUID()
+  const now = Date.now()
+  traffic('OUT', `tu/dieu_khien/${stationId}`, {
+    schemaVersion: 1,
+    cmdId,
+    actionId,
+    action,
+    lockerUnitId: stationId,
+    ...(lockerNo ? { lockerNo } : {}),
+    issuedAt: iso(now),
+    expiresAt: iso(now + 15_000),
+  })
+  window.setTimeout(
+    () => {
+      traffic('IN', `tu/trang_thai/${stationId}`, {
+        schemaVersion: 1,
+        type: 'COMMAND_RESULT',
+        eventId: crypto.randomUUID(),
+        cmdId,
+        lockerNo: lockerNo ?? null,
+        result: 'ACCEPTED',
+        reason: null,
+        at: iso(Date.now()),
+      })
+      onAccepted?.()
+    },
+    250 + Math.round(Math.random() * 450),
+  )
+  return cmdId
+}
+
+// Lịch sử bản tin ban đầu
+traffic(
+  'SYSTEM',
+  null,
+  `Đã kết nối ${MOCK_BROKER}, đăng ký ${MOCK_SUBSCRIPTIONS.join(', ')}`,
+  t0 - 120 * MIN,
+)
+{
+  const seedCmd = '5e1c0a9b-3f2d-4c11-9a77-1b2c3d4e5f60'
+  const at = t0 - 110 * MIN
+  traffic(
+    'OUT',
+    'tu/dieu_khien/TU-01',
+    {
+      schemaVersion: 1,
+      cmdId: seedCmd,
+      actionId: 'R-1099',
+      action: 'OPEN',
+      lockerUnitId: 'TU-01',
+      lockerNo: 'A3',
+      issuedAt: iso(at),
+      expiresAt: iso(at + 15_000),
+    },
+    at,
+  )
+  traffic(
+    'IN',
+    'tu/trang_thai/TU-01',
+    {
+      schemaVersion: 1,
+      type: 'COMMAND_RESULT',
+      eventId: crypto.randomUUID(),
+      cmdId: seedCmd,
+      lockerNo: 'A3',
+      result: 'ACCEPTED',
+      reason: null,
+      at: iso(at + 420),
+    },
+    at + 420,
+  )
+  recordDoor('TU-01', 'A3', 'OPEN', at + 900)
+  recordDoor('TU-01', 'A3', 'CLOSED', at + 41_000)
+}
+recordDoor('TU-02', 'A4', 'UNKNOWN', t0 - 3 * MIN)
+traffic(
+  'IN',
+  'tu/log/TU-02',
+  { schemaVersion: 1, level: 'WARN', msg: 'Micro-switch A4 báo mở khi không có lệnh hợp lệ', at: iso(t0 - 3 * MIN) },
+  t0 - 3 * MIN,
+)
+traffic('IN', 'tu/kiem_tra/TU-02', { schemaVersion: 1, status: 'online', at: iso(t0 - 9_000) }, t0 - 9_000)
+traffic('IN', 'tu/kiem_tra/TU-01', { schemaVersion: 1, status: 'online', at: iso(t0 - 5_000) }, t0 - 5_000)
+// Heartbeat tiếp theo nối tiếp bản seed, không để khoảng trống lúc mới mở trang
+lastBeat['TU-01'] = t0 - 5_000
+lastBeat['TU-02'] = t0 - 9_000

@@ -24,6 +24,7 @@ Tài khoản demo: `admin` / `1` (quản trị) và `user` / `1` (người thuê
 | Tổng quan: ngăn đang thuê, doanh thu, cảnh báo mở, mô hình 3D tủ (bấm linh kiện để xem) | ✓ | |
 | Giám sát ngăn: Trống / Đã đặt / Sắp đến hạn / Nhầm lẫn | ✓ | |
 | Mở khẩn cấp (bắt nhập lý do), cấp PIN ngoại tuyến | ✓ | |
+| Truyền thông: trạng thái MQTT, nhật ký bản tin vào/ra, gửi `PING` / `OPEN` (bắt nhập lý do) và đo thời gian khứ hồi | ✓ | |
 | Thanh toán: mã VietQR có số tiền + nội dung CK, xác nhận đã nhận tiền, nhật ký giao dịch | ✓ | |
 | Người dùng (khóa / mở khóa), nhật ký kiểm toán | ✓ | |
 | Tìm tủ, đặt tủ, thanh toán bằng mã QR chuyển khoản | | ✓ |

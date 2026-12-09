@@ -10,7 +10,7 @@ Spring Boot 4.0.10 · Java 21 · SQL Server 2022 · Flyway · Spring Security ·
 | `auth/` | `GET /api/auth/csrf`, `POST /api/auth/login`, `GET /api/auth/me` |
 | `pricing/` | `PricingService` theo mục 3.4.3 (tối thiểu 20 phút, half-up, ân hạn 10 phút, trần 30 phút, k ∈ [0,8; 2,5]) + `PricingServiceTest`. `GET /api/pricing/quote` |
 | `realtime/` | STOMP `/ws`, vé dùng một lần `GET /api/ws/ticket` cho frontend khác domain |
-| `device/` | `MqttGateway`: kết nối lại, đăng ký topic Bảng 3.7, chống trùng `eventId`, `publishOpen()` có `cmdId` |
+| `device/` | `MqttGateway`: kết nối lại, đăng ký topic Bảng 3.7, chống trùng `eventId`, `publishOpen()` / `publishPing()` có `cmdId`. `CommController` (`/api/staff/comm`) + `DeviceTrafficLog`: tab Truyền thông |
 
 ## Gộp code hiện có của nhóm
 

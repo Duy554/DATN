@@ -1544,3 +1544,110 @@ input[type='checkbox'] {
 .qr-open {
   margin-top: 4px;
 }
+
+/* ---------- Truyền thông ---------- */
+.comm-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .comm-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.comm-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.traffic-tools {
+  display: flex;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.traffic-tools label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.traffic-tools-end {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.chip-count {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.traffic-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 68vh;
+  overflow-y: auto;
+}
+.traffic-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 62px 64px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-left: 3px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.86rem;
+}
+.traffic-row:hover {
+  border-color: var(--line);
+}
+.traffic-row.dir-IN {
+  border-left-color: var(--ok);
+}
+.traffic-row.dir-OUT {
+  border-left-color: var(--accent);
+}
+.traffic-row.dir-SYSTEM {
+  border-left-color: var(--idle);
+}
+.traffic-row .pill {
+  justify-self: start;
+  margin-top: 1px;
+}
+.traffic-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.traffic-desc {
+  overflow-wrap: anywhere;
+}
+.traffic-topic {
+  font-size: 0.76rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.traffic-pre {
+  margin: 4px 0 2px 75px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: var(--f-mono);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

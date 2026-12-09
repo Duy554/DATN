@@ -2,6 +2,7 @@
 
 - Gửi heartbeat lên tu/kiem_tra/<ma_tu> mỗi 15 giây, đăng ký LWT "offline".
 - Nhận lệnh OPEN ở tu/dieu_khien/<ma_tu>, bỏ qua lệnh trùng cmdId hoặc đã hết hạn.
+- Nhận lệnh PING (tab Truyền thông), chỉ trả COMMAND_RESULT ACCEPTED, không mở cửa.
 - Phản hồi kết quả lệnh, rồi sự kiện cửa OPEN và CLOSED (mỗi sự kiện có eventId riêng)
   lên tu/trang_thai/<ma_tu>.
 
@@ -72,6 +73,10 @@ class LockerUnit:
         if expires_at and datetime.fromisoformat(expires_at.replace("Z", "+00:00")) < datetime.now(timezone.utc):
             self.publish("trang_thai", self.ack(cmd_id, locker_no, "REJECTED", "EXPIRED"))
             return
+        if cmd.get("action") == "PING":
+            print(f"[{self.unit}] PING (cmdId {cmd_id[:8]})")
+            self.publish("trang_thai", self.ack(cmd_id, None, "ACCEPTED", None))
+            return
         if cmd.get("action") != "OPEN" or locker_no not in self.doors:
             self.publish("trang_thai", self.ack(cmd_id, locker_no, "REJECTED", "INVALID_TARGET"))
             return
@@ -81,7 +86,7 @@ class LockerUnit:
         self.set_door(locker_no, "OPEN")
         threading.Timer(self.door_open_seconds, self.set_door, args=(locker_no, "CLOSED")).start()
 
-    def ack(self, cmd_id: str, locker_no: str, result: str, reason: str | None) -> dict:
+    def ack(self, cmd_id: str, locker_no: str | None, result: str, reason: str | None) -> dict:
         return {
             "schemaVersion": 1,
             "type": "COMMAND_RESULT",

@@ -131,3 +131,32 @@ export interface OfflinePin {
   pin: string
   validUntil: string
 }
+
+/** Chiều của một bản tin MQTT trên tab Truyền thông */
+export type TrafficDirection = 'IN' | 'OUT' | 'SYSTEM'
+
+export interface TrafficMessage {
+  id: number
+  direction: TrafficDirection
+  /** null với bản tin hệ thống (kết nối / mất kết nối broker) */
+  topic: string | null
+  payload: string
+  at: string
+}
+
+export interface CommStatus {
+  mqttEnabled: boolean
+  connected: boolean
+  brokerUri: string
+  clientId: string
+  subscriptions: string[]
+}
+
+/** PING: kiểm tra đường truyền; OPEN: mở một ngăn (bắt buộc lý do, ghi kiểm toán) */
+export type CommAction = 'PING' | 'OPEN'
+
+export interface CommCommand {
+  action: CommAction
+  lockerNo?: string
+  reason?: string
+}

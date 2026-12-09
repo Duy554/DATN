@@ -6,7 +6,7 @@ Hợp đồng MQTT phải khớp `device-sim/sim.py` và `backend/.../device/Mqt
 
 | Topic | Hướng | QoS |
 |---|---|---|
-| `tu/dieu_khien/{ma_tu}` | Backend → ESP32 (lệnh OPEN có `cmdId`, `expiresAt`) | 1 |
+| `tu/dieu_khien/{ma_tu}` | Backend → ESP32 (lệnh `OPEN` / `PING` có `cmdId`, `expiresAt`; `PING` chỉ cần trả `COMMAND_RESULT` `ACCEPTED`) | 1 |
 | `tu/trang_thai/{ma_tu}` | ESP32 → Backend (kết quả lệnh, sự kiện cửa có `eventId`) | 1 |
 | `tu/kiem_tra/{ma_tu}` | heartbeat, LWT | 0 |
 | `tu/qr/{ma_tu}` | Backend → ESP32, retain | 1 |

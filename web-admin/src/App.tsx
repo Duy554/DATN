@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 import { HomeRedirect, RequireRole } from './auth/RequireRole.tsx'
 import { Layout } from './components/Layout.tsx'
 import { AuditPage } from './pages/AuditPage.tsx'
+import { CommPage } from './pages/CommPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { MonitorPage } from './pages/MonitorPage.tsx'
@@ -29,6 +30,8 @@ export default function App() {
         <Route path="/monitor" element={<MonitorPage />} />
         <Route path="/monitor/:stationId" element={<MonitorPage />} />
         <Route path="/payments" element={<PaymentsPage />} />
+        <Route path="/comm" element={<CommPage />} />
+        <Route path="/comm/:stationId" element={<CommPage />} />
         <Route
           path="/admin/users"
           element={

@@ -15,4 +15,4 @@ docker compose run --rm mosquitto mosquitto_passwd -b /mosquitto/config/passwd T
 docker compose restart mosquitto
 ```
 
-Script làm gì: heartbeat 15 giây và LWT "offline"; nhận `OPEN` ở `tu/dieu_khien/TU-01`; bỏ qua lệnh trùng `cmdId` hoặc hết hạn; gửi kết quả lệnh và sự kiện cửa OPEN → CLOSED (mỗi sự kiện một `eventId`) lên `tu/trang_thai/TU-01`.
+Script làm gì: heartbeat 15 giây và LWT "offline"; nhận `OPEN` và `PING` (chỉ phản hồi, không mở cửa) ở `tu/dieu_khien/TU-01`; bỏ qua lệnh trùng `cmdId` hoặc hết hạn; gửi kết quả lệnh và sự kiện cửa OPEN → CLOSED (mỗi sự kiện một `eventId`) lên `tu/trang_thai/TU-01`.

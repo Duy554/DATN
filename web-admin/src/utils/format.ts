@@ -45,3 +45,8 @@ export function countdown(endsAt: string, now: number = Date.now()): string {
   const s = total % 60
   return [h, m, s].map((n) => n.toString().padStart(2, '0')).join(':')
 }
+
+/** Giờ có giây, dùng cho nhật ký bản tin: 14:05:09 */
+export function clockSec(iso: string): string {
+  return new Date(iso).toLocaleTimeString('vi-VN', { hour12: false })
+}

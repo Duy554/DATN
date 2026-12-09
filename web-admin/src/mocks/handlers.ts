@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
-import type { Role } from '../api/types.ts'
+import type { CommCommand, Role } from '../api/types.ts'
 import {
   audit,
   dashboard,
@@ -8,9 +8,15 @@ import {
   findLocker,
   HOURLY_RATE,
   lockerView,
+  MOCK_BROKER,
+  MOCK_SUBSCRIPTIONS,
   QUOTE_MIN_MINUTES,
+  recordCommand,
+  recordDoor,
   rentalFee,
+  stationTraffic,
   stationView,
+  tickHeartbeats,
 } from './data.ts'
 
 const SESSION_KEY = 'smartlocker-mock-session'
@@ -102,12 +108,15 @@ export const handlers = [
     if (!reason || reason.trim().length < 8) {
       return HttpResponse.json({ message: 'Nhập lý do mở khẩn cấp (ít nhất 8 ký tự).' }, { status: 400 })
     }
-    const id = cmdId()
+    const id = recordCommand(locker.stationId, 'OPEN', locker.no, 'EMERGENCY', () =>
+      recordDoor(locker.stationId, locker.no, 'OPEN'),
+    )
     locker.door = 'OPEN'
     audit(auth, 'EMERGENCY_OPEN', `${locker.stationId}/${locker.no}`, 'OK', { cmdId: id, reason })
     window.setTimeout(() => {
       locker.door = 'CLOSED'
       locker.mismatch = undefined
+      recordDoor(locker.stationId, locker.no, 'CLOSED')
       audit('SYSTEM', 'DOOR_CLOSED', `${locker.stationId}/${locker.no}`, 'OK', { cmdId: id })
     }, 6000)
     return HttpResponse.json({ cmdId: id, status: 'SENT' })
@@ -122,6 +131,58 @@ export const handlers = [
     const pin = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b % 10).join('')
     audit(auth, 'OFFLINE_PIN_ISSUED', `${locker.stationId}/${locker.no}`, 'OK', { rentalId: locker.rentalId })
     return HttpResponse.json({ pin, validUntil: new Date(Date.now() + 2 * MIN).toISOString() })
+  }),
+
+  http.get('/api/staff/comm/status', () => {
+    const auth = authorize(['STAFF', 'ADMIN'])
+    if (typeof auth !== 'string') return auth
+    return HttpResponse.json({
+      mqttEnabled: true,
+      connected: true,
+      brokerUri: MOCK_BROKER,
+      clientId: 'smartlocker-backend',
+      subscriptions: MOCK_SUBSCRIPTIONS,
+    })
+  }),
+
+  http.get('/api/staff/comm/:id/messages', ({ params }) => {
+    const auth = authorize(['STAFF', 'ADMIN'])
+    if (typeof auth !== 'string') return auth
+    if (!db.stations.some((s) => s.id === params.id)) return notFound('cụm tủ')
+    tickHeartbeats()
+    return HttpResponse.json(stationTraffic(String(params.id)))
+  }),
+
+  http.post('/api/staff/comm/:id/commands', async ({ params, request }) => {
+    const auth = authorize(['STAFF', 'ADMIN'])
+    if (typeof auth !== 'string') return auth
+    const station = db.stations.find((s) => s.id === params.id)
+    if (!station) return notFound('cụm tủ')
+    await delay(150)
+    const { action, lockerNo, reason } = (await request.json()) as CommCommand
+    const actionId = `COMM-${Math.random().toString(36).slice(2, 10)}`
+
+    if (action === 'PING') {
+      return HttpResponse.json({ cmdId: recordCommand(station.id, 'PING', undefined, actionId), status: 'SENT' })
+    }
+    if (action === 'OPEN') {
+      const locker = lockerNo ? findLocker(station.id, lockerNo) : undefined
+      if (!locker) return notFound('ngăn tủ')
+      if (!reason || reason.trim().length < 8) {
+        return HttpResponse.json({ message: 'Nhập lý do mở ngăn (ít nhất 8 ký tự).' }, { status: 400 })
+      }
+      const id = recordCommand(station.id, 'OPEN', locker.no, actionId, () => {
+        locker.door = 'OPEN'
+        recordDoor(station.id, locker.no, 'OPEN')
+        window.setTimeout(() => {
+          locker.door = 'CLOSED'
+          recordDoor(station.id, locker.no, 'CLOSED')
+        }, 5000)
+      })
+      audit(auth, 'COMM_OPEN', `${station.id}/${locker.no}`, 'OK', { cmdId: id, reason: reason.trim() })
+      return HttpResponse.json({ cmdId: id, status: 'SENT' })
+    }
+    return HttpResponse.json({ message: 'Lệnh không hợp lệ. Chỉ hỗ trợ PING và OPEN.' }, { status: 400 })
   }),
 
   http.get('/api/admin/payments', () => {
@@ -254,19 +315,23 @@ export const handlers = [
     if (!rental) return notFound('phiên thuê')
     const locker = findLocker(rental.stationId, rental.lockerNo)
     if (!locker) return notFound('ngăn tủ')
-    const id = cmdId()
 
     if (params.action === 'open') {
       if (rental.status === 'AWAITING_PAYMENT') return conflict('Hãy thanh toán trước khi mở ngăn.')
       if (rental.status === 'COMPLETED') return conflict('Phiên thuê đã kết thúc.')
+      const id = recordCommand(locker.stationId, 'OPEN', locker.no, rental.id, () =>
+        recordDoor(locker.stationId, locker.no, 'OPEN'),
+      )
       rental.status = 'ACTIVE'
       locker.door = 'OPEN'
       audit(auth, 'OPEN_REQUEST', `${locker.stationId}/${locker.no}`, 'OK', { cmdId: id, rentalId: rental.id })
       window.setTimeout(() => {
         locker.door = 'CLOSED'
+        recordDoor(locker.stationId, locker.no, 'CLOSED')
       }, 5000)
       return HttpResponse.json({ cmdId: id, status: 'SENT' })
     }
+    const id = cmdId()
 
     if (params.action === 'return') {
       if (locker.door === 'OPEN') return conflict('Đóng cửa ngăn trước khi trả tủ.')

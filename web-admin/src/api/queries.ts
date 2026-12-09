@@ -4,6 +4,8 @@ import { USE_MOCK } from '../config.ts'
 import type {
   AuditRecord,
   CommandResult,
+  CommCommand,
+  CommStatus,
   CreateRentalResult,
   DashboardSummary,
   Locker,
@@ -12,6 +14,7 @@ import type {
   Quote,
   Rental,
   Station,
+  TrafficMessage,
   UserAccount,
 } from './types.ts'
 
@@ -164,6 +167,37 @@ export function useRentalAction(rentalId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['rental', rentalId] })
       void queryClient.invalidateQueries({ queryKey: ['my-rentals'] })
+    },
+  })
+}
+
+/** Tab Truyền thông: trạng thái kết nối backend ↔ MQTT broker */
+export function useCommStatus() {
+  return useQuery({
+    queryKey: ['comm-status'],
+    queryFn: async () => (await api.get<CommStatus>('/api/staff/comm/status')).data,
+    refetchInterval: 5000,
+  })
+}
+
+/** Bản tin MQTT gần nhất của một cụm tủ (cũ → mới), làm mới mỗi 2 giây */
+export function useCommMessages(stationId: string) {
+  return useQuery({
+    queryKey: ['comm-messages', stationId],
+    queryFn: async () =>
+      (await api.get<TrafficMessage[]>(`/api/staff/comm/${stationId}/messages`)).data,
+    refetchInterval: 2000,
+  })
+}
+
+export function useSendCommCommand(stationId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (command: CommCommand) =>
+      (await api.post<CommandResult>(`/api/staff/comm/${stationId}/commands`, command)).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['comm-messages', stationId] })
+      void queryClient.invalidateQueries({ queryKey: ['lockers', stationId] })
     },
   })
 }

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +45,7 @@ public class MqttGateway implements DisposableBean {
 
     private final MqttProperties props;
     private final SimpMessagingTemplate messaging;
+    private final DeviceTrafficLog trafficLog;
     private final Set<String> seenEventIds = Collections.synchronizedSet(Collections.newSetFromMap(
         new LinkedHashMap<String, Boolean>() {
             @Override
@@ -54,9 +56,20 @@ public class MqttGateway implements DisposableBean {
 
     private MqttClient client;
 
-    public MqttGateway(MqttProperties props, SimpMessagingTemplate messaging) {
+    public MqttGateway(MqttProperties props, SimpMessagingTemplate messaging, DeviceTrafficLog trafficLog) {
         this.props = props;
         this.messaging = messaging;
+        this.trafficLog = trafficLog;
+    }
+
+    /** Trạng thái kết nối cho tab Truyền thông. */
+    public record Status(boolean mqttEnabled, boolean connected, String brokerUri, String clientId,
+                         List<String> subscriptions) {
+    }
+
+    public Status status() {
+        return new Status(props.enabled(), client != null && client.isConnected(), props.uri(), props.clientId(),
+            List.of(SUBSCRIPTIONS));
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -79,6 +92,7 @@ public class MqttGateway implements DisposableBean {
             client.connect(options);
         } catch (MqttException e) {
             log.error("Không kết nối được MQTT broker {}: {}", props.uri(), e.getMessage());
+            trafficLog.system("Không kết nối được " + props.uri() + ": " + e.getMessage());
         }
     }
 
@@ -87,25 +101,42 @@ public class MqttGateway implements DisposableBean {
      * Chỉ gọi sau khi Service đã kiểm tra quyền, phiên thuê và trạng thái ngăn.
      */
     public String publishOpen(String lockerUnitId, String lockerNo, String actionId) {
-        requireSafe(lockerUnitId, "lockerUnitId");
         requireSafe(lockerNo, "lockerNo");
+        return publishCommand(lockerUnitId, "OPEN", lockerNo, actionId);
+    }
+
+    /**
+     * Gửi lệnh PING (không mở cửa) để kiểm tra đường truyền backend → broker → ESP32 → backend.
+     * Tủ trả COMMAND_RESULT ACCEPTED với cùng cmdId.
+     */
+    public String publishPing(String lockerUnitId, String actionId) {
+        return publishCommand(lockerUnitId, "PING", null, actionId);
+    }
+
+    private String publishCommand(String lockerUnitId, String action, String lockerNo, String actionId) {
+        requireSafe(lockerUnitId, "lockerUnitId");
         requireSafe(actionId, "actionId");
         if (client == null || !client.isConnected()) {
             throw new IllegalStateException("MQTT chưa kết nối");
         }
         String cmdId = UUID.randomUUID().toString();
         Instant now = Instant.now();
+        // Mọi giá trị chèn vào đều đã qua SAFE_ID hoặc là UUID / Instant nên không cần escape JSON
+        String lockerField = lockerNo == null ? "" : ",\"lockerNo\":\"" + lockerNo + "\"";
         String payload = """
-            {"schemaVersion":1,"cmdId":"%s","actionId":"%s","action":"OPEN","lockerUnitId":"%s","lockerNo":"%s","issuedAt":"%s","expiresAt":"%s"}"""
-            .formatted(cmdId, actionId, lockerUnitId, lockerNo, now, now.plusSeconds(15));
+            {"schemaVersion":1,"cmdId":"%s","actionId":"%s","action":"%s","lockerUnitId":"%s"%s,"issuedAt":"%s","expiresAt":"%s"}"""
+            .formatted(cmdId, actionId, action, lockerUnitId, lockerField, now, now.plusSeconds(15));
+        String topic = "tu/dieu_khien/" + lockerUnitId;
         try {
             MqttMessage message = new MqttMessage(payload.getBytes(StandardCharsets.UTF_8));
             message.setQos(1);
             message.setRetained(false);
-            client.publish("tu/dieu_khien/" + lockerUnitId, message);
+            client.publish(topic, message);
         } catch (MqttException e) {
+            trafficLog.system("Gửi " + action + " tới " + topic + " thất bại: " + e.getMessage());
             throw new IllegalStateException("Gửi lệnh MQTT thất bại", e);
         }
+        trafficLog.outgoing(topic, payload);
         return cmdId;
     }
 
@@ -135,7 +166,8 @@ public class MqttGateway implements DisposableBean {
             log.debug("Bỏ qua sự kiện trùng {}", m.group(1));
             return;
         }
-        messaging.convertAndSend("/topic/devices/" + lockerUnitId, Map.of(
+        // Ép kiểu Object: Spring 7 có thêm overload convertAndSend(Object, Map headers) gây mơ hồ với Map payload
+        messaging.convertAndSend("/topic/devices/" + lockerUnitId, (Object) Map.of(
             "kind", kind,
             "lockerUnitId", lockerUnitId,
             "payload", payload,
@@ -148,20 +180,27 @@ public class MqttGateway implements DisposableBean {
             log.info("MQTT {} tới {}", reconnect ? "kết nối lại" : "đã kết nối", serverURI);
             try {
                 client.subscribe(SUBSCRIPTIONS, SUBSCRIPTION_QOS);
+                trafficLog.system((reconnect ? "Đã kết nối lại " : "Đã kết nối ") + serverURI
+                    + ", đăng ký " + String.join(", ", SUBSCRIPTIONS));
             } catch (MqttException e) {
                 log.error("Đăng ký topic thất bại: {}", e.getMessage());
+                trafficLog.system("Đăng ký topic thất bại: " + e.getMessage());
             }
         }
 
         @Override
         public void connectionLost(Throwable cause) {
-            log.warn("Mất kết nối MQTT: {}", cause == null ? "không rõ" : cause.getMessage());
+            String reason = cause == null ? "không rõ" : cause.getMessage();
+            log.warn("Mất kết nối MQTT: {}", reason);
+            trafficLog.system("Mất kết nối broker: " + reason);
         }
 
         @Override
         public void messageArrived(String topic, MqttMessage message) {
             try {
-                handle(topic, new String(message.getPayload(), StandardCharsets.UTF_8));
+                String payload = new String(message.getPayload(), StandardCharsets.UTF_8);
+                trafficLog.incoming(topic, payload);
+                handle(topic, payload);
             } catch (RuntimeException e) {
                 log.error("Lỗi xử lý bản tin {}: {}", topic, e.getMessage());
             }
