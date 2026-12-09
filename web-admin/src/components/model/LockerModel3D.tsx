@@ -21,6 +21,12 @@ const FRONT_DIR = new THREE.Vector3(0.35, 0.5, 1).normalize()
 const TOP_DIR = new THREE.Vector3(0.18, 1.3, 0.85).normalize()
 const TWEEN_MS = 750
 
+/** Vị trí nhìn toàn tủ, lùi ra xa hơn khi khung hình hẹp / dọc để không cắt mất hai bên tủ. */
+function homePosition(aspect: number) {
+  const factor = Math.max(1, 1.5 / Math.max(aspect, 0.3))
+  return HOME_TARGET.clone().add(HOME_POS.clone().sub(HOME_TARGET).multiplyScalar(factor))
+}
+
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 
 /**
@@ -133,7 +139,7 @@ export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
     }
     fitRef.current = (sel) => {
       if (!sel) {
-        startTween(HOME_POS, HOME_TARGET)
+        startTween(homePosition(camera.aspect), HOME_TARGET)
         return
       }
       const bounds = model.boundsFor(sel)
@@ -205,6 +211,11 @@ export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
       renderer.setSize(width, height)
       camera.aspect = width / Math.max(height, 1)
       camera.updateProjectionMatrix()
+      // Đang xem toàn tủ: chỉnh lại khoảng cách theo kích thước khung mới (mở / thu gọn menu…)
+      if (!selectionRef.current && !tween.active) {
+        camera.position.copy(homePosition(camera.aspect))
+        controls.target.copy(HOME_TARGET)
+      }
     }
     const observer = new ResizeObserver(resize)
     observer.observe(host)
