@@ -1,0 +1,29 @@
+name: CI backend
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/ci-backend.yml"]
+  pull_request:
+    paths: ["backend/**", ".github/workflows/ci-backend.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: chmod +x mvnw
+      # Chỉ chạy unit test không cần DB. Kiểm thử tích hợp SQL Server (SqlServerPersistenceIT)
+      # thêm sau bằng service container mcr.microsoft.com/mssql/server:2022-latest.
+      - run: ./mvnw -B verify

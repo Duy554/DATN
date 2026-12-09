@@ -1,0 +1,12 @@
+# Profile prod: chạy sau proxy HTTPS (Vercel rewrite, Render, Tailscale Funnel)
+server:
+  forward-headers-strategy: framework   # tin header X-Forwarded-* để biết request gốc là HTTPS
+  servlet:
+    session:
+      cookie:
+        secure: true
+        same-site: lax                   # trình duyệt chỉ thấy domain vercel.app nên lax là đủ
+
+logging:
+  level:
+    vn.smartlocker: INFO

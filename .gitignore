@@ -1,0 +1,26 @@
+# Secrets
+.env
+*.env.local
+infra/mosquitto/passwd
+
+# Node / Vite
+node_modules/
+dist/
+*.local
+
+# Java / Maven
+target/
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# Editors / OS / local tooling
+.claude/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log

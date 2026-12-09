@@ -1,0 +1,14 @@
+# Backend: gửi lệnh và QR, nhận trạng thái / heartbeat / log của mọi tủ
+user backend
+topic write tu/dieu_khien/#
+topic write tu/qr/#
+topic read tu/trang_thai/#
+topic read tu/kiem_tra/#
+topic read tu/log/#
+
+# Mỗi ESP32 dùng username = mã tủ (ví dụ TU-02), chỉ chạm được topic của chính nó
+pattern read tu/dieu_khien/%u
+pattern read tu/qr/%u
+pattern write tu/trang_thai/%u
+pattern write tu/kiem_tra/%u
+pattern write tu/log/%u

@@ -1,0 +1,9 @@
+# Profile dev: 3 tài khoản demo (DevUsersConfig), log chi tiết hơn
+smartlocker:
+  dev:
+    password: ${DEV_USER_PASSWORD:}
+
+logging:
+  level:
+    vn.smartlocker: DEBUG
+    org.springframework.security: INFO

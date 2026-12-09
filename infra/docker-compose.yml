@@ -1,0 +1,68 @@
+# Môi trường chạy local / demo bảo vệ (phương án A).
+# Chạy:  cd infra && copy .env.example .env  (sửa mật khẩu)  &&  docker compose up -d --build
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD}
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Tạo database SmartLocker_Dev và SmartLocker_Test nếu chưa có (chạy một lần rồi thoát)
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      SA_PASSWORD: ${SA_PASSWORD}
+    entrypoint:
+      - /bin/bash
+      - -c
+      - >
+        /opt/mssql-tools18/bin/sqlcmd -C -S sqlserver -U sa -P "$$SA_PASSWORD" -Q
+        "IF DB_ID('SmartLocker_Dev') IS NULL CREATE DATABASE SmartLocker_Dev;
+         IF DB_ID('SmartLocker_Test') IS NULL CREATE DATABASE SmartLocker_Test;"
+    restart: "no"
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+
+  backend:
+    build: ../backend
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL: jdbc:sqlserver://sqlserver:1433;databaseName=SmartLocker_Dev;encrypt=true;trustServerCertificate=true
+      DB_USER: sa
+      DB_PASSWORD: ${SA_PASSWORD}
+      MQTT_ENABLED: "true"
+      MQTT_URI: tcp://mosquitto:1883
+      MQTT_USER: backend
+      MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD}
+      DEV_USER_PASSWORD: ${DEV_USER_PASSWORD}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "8080:8080"
+
+volumes:
+  mssql-data:
+  mosquitto-data:

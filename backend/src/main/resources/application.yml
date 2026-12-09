@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: smartlocker-backend
+  datasource:
+    url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=SmartLocker_Dev;encrypt=true;trustServerCertificate=true}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none   # Lược đồ do Flyway quản lý (V1__core_persistence, V2__allocation_and_history_guards)
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+smartlocker:
+  pricing:
+    base-hourly-rate: 10000
+    min-billable-minutes: 20
+    grace-minutes: 10
+    surcharge-cap-minutes: 30
+    hold-fee-minutes: 20
+    k-min: 0.8
+    k-max: 2.5
+  mqtt:
+    enabled: ${MQTT_ENABLED:false}
+    uri: ${MQTT_URI:tcp://localhost:1883}
+    username: ${MQTT_USER:backend}
+    password: ${MQTT_PASSWORD:}
+    client-id: ${MQTT_CLIENT_ID:smartlocker-backend}
+  ws:
+    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:5173}
