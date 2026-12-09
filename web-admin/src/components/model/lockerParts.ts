@@ -104,6 +104,7 @@ export const PARTS: Record<PartKind, PartInfo> = {
     role: 'Đóng cắt nguồn 12 V cho khóa solenoid, mỗi ngăn một kênh.',
     iface: 'Cuộn 5 VDC, tiếp điểm SPDT',
     count: '3',
+    perLocker: true,
   },
   tca: {
     name: 'Bộ phân kênh I²C TCA9548A',
@@ -135,6 +136,26 @@ export const PARTS: Record<PartKind, PartInfo> = {
     iface: 'SDA · SCL · 5 V · GND',
     count: '1 tuyến',
   },
+}
+
+/** Gợi ý thao tác thử cho từng linh kiện */
+export const TRY_IT: Record<PartKind, string> = {
+  body: 'Bấm vào từng bộ phận của tủ để thử.',
+  door: 'Bấm lần nữa vào cửa để mở khóa / đóng cửa. Thử "cạy cửa" để thấy cảnh báo Nhầm lẫn.',
+  lock: 'Cấp điện 1,5 giây để thấy chốt rút vào rồi bật ra lại.',
+  switch: 'Mở / đóng cửa để thấy cần gạt bị ép và trạng thái OPEN / CLOSED.',
+  loadcell: 'Mở cửa, đặt đồ vào ngăn để HX711 đọc khối lượng.',
+  oled: 'Bấm lần nữa vào màn để đổi giữa trạng thái và mã QR.',
+  keypad: 'Bấm trực tiếp phím trên mô hình hoặc bàn phím bên dưới. # xác nhận, * xóa.',
+  pcf: 'Bấm phím trên bàn phím để thấy PCF8574 đọc hàng / cột qua I²C.',
+  board: 'Chọn từng linh kiện trên bo để thử.',
+  esp32: 'Ngắt Wi-Fi hoặc khởi động lại để xem tủ phản ứng thế nào.',
+  relay: 'Bấm lần nữa vào relay để đóng mạch khóa 1,5 giây.',
+  tca: 'Chọn kênh để chỉ một màn OLED nhận dữ liệu.',
+  rtc: 'Thử ngắt nguồn 12 V: đồng hồ vẫn chạy nhờ pin.',
+  buck: 'Xem điện áp vào / ra và dòng tăng khi relay hoạt động.',
+  buzzer: 'Phát tiếng bíp xác nhận hoặc báo lỗi.',
+  bus: 'Quét bus để liệt kê địa chỉ các module I²C.',
 }
 
 /** Thứ tự hiển thị trong danh sách linh kiện */

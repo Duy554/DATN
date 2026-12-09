@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Locker } from '../../api/types.ts'
-import { ago, remaining } from '../../utils/format.ts'
-import { DOOR_LABEL, STATE_LABEL } from '../../utils/lockerState.ts'
 import { buildLockerModel, type LockerModel, type Selection } from './buildLockerModel.ts'
-import { PART_ORDER, PARTS, type PartKind } from './lockerParts.ts'
+import { PARTS, type PartKind } from './lockerParts.ts'
+import { LockerSim, SIM_LOCKERS, type SimLockerNo } from './lockerSim.ts'
+import { PartPanel } from './PartPanel.tsx'
 
 interface Props {
   lockers: Locker[]
@@ -13,66 +14,152 @@ interface Props {
   lastHeartbeatAt: string
 }
 
+const HOME_POS = new THREE.Vector3(2.75, 2.25, 3.9)
+const HOME_TARGET = new THREE.Vector3(0, 0.5, 0)
+const FRONT_KINDS = new Set<PartKind>(['door', 'pcf', 'lock', 'switch', 'loadcell'])
+const FRONT_DIR = new THREE.Vector3(0.35, 0.5, 1).normalize()
+const TOP_DIR = new THREE.Vector3(0.18, 1.3, 0.85).normalize()
+const TWEEN_MS = 750
+
+const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
+
 /**
- * Mô hình 3D tủ nguyên mẫu. Xoay bằng chuột (kéo), phóng to bằng con lăn,
- * bấm vào linh kiện (hoặc chọn trong danh sách) để làm nổi bật và xem thông tin.
+ * Mô hình 3D tủ nguyên mẫu, thao tác được:
+ * - bấm linh kiện → camera bay tới zoom vào linh kiện đó;
+ * - bấm lần nữa → thao tác (mở cửa, cấp điện relay, đổi màn OLED…);
+ * - bấm phím trên bàn phím 3D → nhập PIN, OLED hiển thị theo.
  */
 export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const modelRef = useRef<LockerModel | null>(null)
+  const fitRef = useRef<((selection: Selection | null) => void) | null>(null)
+  const selectionRef = useRef<Selection | null>(null)
+  const [sim] = useState(() => new LockerSim())
+  const snapshot = useSyncExternalStore(sim.subscribe, sim.getSnapshot)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [xray, setXray] = useState(false)
+
+  useEffect(() => {
+    selectionRef.current = selection
+  }, [selection])
+
+  useEffect(() => {
+    sim.syncFromServer(lockers, online)
+  }, [sim, lockers, online])
+
+  useEffect(() => () => sim.dispose(), [sim])
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
 
+    // Render sắc nét: tối thiểu 1,5× pixel kể cả màn hình thường, tone mapping, bóng đổ mềm
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 1.5), 2.5))
     renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.domElement.style.cursor = 'grab'
     host.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 50)
-    camera.position.set(3.2, 2.6, 4.6)
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = envTexture
 
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 50)
+    camera.position.copy(HOME_POS)
     const controls = new OrbitControls(camera, renderer.domElement)
-    controls.target.set(0, 0.55, 0)
+    controls.target.copy(HOME_TARGET)
     controls.enableDamping = true
-    controls.minDistance = 2
+    controls.minDistance = 0.25
     controls.maxDistance = 9
     controls.maxPolarAngle = Math.PI * 0.49
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.5))
-    const sun = new THREE.DirectionalLight(0xffffff, 1.7)
-    sun.position.set(3, 5, 4)
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 0.55))
+    const sun = new THREE.DirectionalLight(0xffffff, 1.9)
+    sun.position.set(3, 6, 4)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.camera.left = -3
+    sun.shadow.camera.right = 3
+    sun.shadow.camera.top = 3
+    sun.shadow.camera.bottom = -3
+    sun.shadow.camera.near = 0.5
+    sun.shadow.camera.far = 15
+    sun.shadow.bias = -0.0004
+    sun.shadow.normalBias = 0.02
     scene.add(sun)
-    const fill = new THREE.DirectionalLight(0xffffff, 0.6)
+    const fill = new THREE.DirectionalLight(0xffffff, 0.45)
     fill.position.set(-4, 2, -3)
     scene.add(fill)
+
+    const groundGeometry = new THREE.PlaneGeometry(14, 14)
+    const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.22 })
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial)
+    ground.rotation.x = -Math.PI / 2
+    ground.receiveShadow = true
+    scene.add(ground)
     const grid = new THREE.GridHelper(8, 32, 0x8899a6, 0x8899a6)
     const gridMaterial = grid.material as THREE.Material
     gridMaterial.transparent = true
-    gridMaterial.opacity = 0.2
+    gridMaterial.opacity = 0.12
+    grid.position.y = 0.001
     scene.add(grid)
 
-    const model = buildLockerModel()
+    const model = buildLockerModel(sim)
     scene.add(model.root)
     modelRef.current = model
 
+    // ---- Camera bay tới linh kiện ----
+    const tween = {
+      active: false,
+      t0: 0,
+      fromPos: new THREE.Vector3(),
+      toPos: new THREE.Vector3(),
+      fromTarget: new THREE.Vector3(),
+      toTarget: new THREE.Vector3(),
+    }
+    const startTween = (pos: THREE.Vector3, target: THREE.Vector3) => {
+      tween.fromPos.copy(camera.position)
+      tween.fromTarget.copy(controls.target)
+      tween.toPos.copy(pos)
+      tween.toTarget.copy(target)
+      tween.t0 = performance.now()
+      tween.active = true
+      controls.enabled = false
+    }
+    fitRef.current = (sel) => {
+      if (!sel) {
+        startTween(HOME_POS, HOME_TARGET)
+        return
+      }
+      const bounds = model.boundsFor(sel)
+      if (!bounds) return
+      const center = bounds.getCenter(new THREE.Vector3())
+      const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.06)
+      const distance = Math.max((radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2)) * 1.12, 0.32)
+      const dir =
+        sel.kind === 'bus' || sel.kind === 'body'
+          ? camera.position.clone().sub(controls.target).normalize()
+          : (FRONT_KINDS.has(sel.kind) ? FRONT_DIR : TOP_DIR).clone()
+      startTween(center.clone().addScaledVector(dir, distance), center)
+    }
+
+    // ---- Chọn / thao tác bằng chuột ----
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     const pick = (ev: PointerEvent): THREE.Object3D | null => {
       const rect = renderer.domElement.getBoundingClientRect()
-      pointer.set(
-        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-        -((ev.clientY - rect.top) / rect.height) * 2 + 1,
-      )
+      pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
       raycaster.setFromCamera(pointer, camera)
       const hit = raycaster.intersectObjects(model.pickables, false).find((h) => {
-        const material = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial
-        return !(material.transparent && material.opacity < 0.5)
+        if (!h.object.visible) return false
+        const mat = (h.object as THREE.Mesh).material
+        const first = (Array.isArray(mat) ? mat[0] : mat) as THREE.MeshStandardMaterial
+        return !(first.transparent && first.opacity < 0.5)
       })
       return hit?.object ?? null
     }
@@ -86,14 +173,23 @@ export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
     const onUp = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 5) return
       const obj = pick(ev)
-      if (!obj) {
-        setSelection(null)
+      if (!obj) return
+      const kind = obj.userData.kind as PartKind
+      const instance = obj.userData.instance as string | undefined
+      const current = selectionRef.current
+      const key = obj.userData.key as string | undefined
+      const lockerNo = SIM_LOCKERS.find((n) => n === instance) as SimLockerNo | undefined
+      if (key && lockerNo) {
+        model.pressKeyVisual(obj)
+        sim.pressKey(lockerNo, key)
+        if (!(current?.kind === 'keypad' && current.instance === instance)) setSelection({ kind: 'keypad', instance })
         return
       }
-      setSelection({
-        kind: obj.userData.kind as PartKind,
-        instance: obj.userData.instance as string | undefined,
-      })
+      if (current && current.kind === kind && current.instance === instance) {
+        sim.interact(kind, instance)
+        return
+      }
+      setSelection({ kind, instance })
     }
     const onMove = (ev: PointerEvent) => {
       if (ev.buttons) return
@@ -119,6 +215,16 @@ export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
+      if (tween.active) {
+        const k = Math.min(1, (now - tween.t0) / TWEEN_MS)
+        const e = ease(k)
+        camera.position.lerpVectors(tween.fromPos, tween.toPos, e)
+        controls.target.lerpVectors(tween.fromTarget, tween.toTarget, e)
+        if (k >= 1) {
+          tween.active = false
+          controls.enabled = true
+        }
+      }
       model.update(dt)
       controls.update()
       renderer.render(scene, camera)
@@ -134,20 +240,22 @@ export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
       renderer.domElement.removeEventListener('pointermove', onMove)
       controls.dispose()
       model.dispose()
+      groundGeometry.dispose()
+      groundMaterial.dispose()
       grid.geometry.dispose()
       gridMaterial.dispose()
+      envTexture.dispose()
+      pmrem.dispose()
       renderer.dispose()
       host.removeChild(renderer.domElement)
       modelRef.current = null
+      fitRef.current = null
     }
-  }, [])
-
-  useEffect(() => {
-    modelRef.current?.setLockerStatus(lockers)
-  }, [lockers])
+  }, [sim])
 
   useEffect(() => {
     modelRef.current?.highlight(selection)
+    fitRef.current?.(selection)
   }, [selection])
 
   const internalSelected = selection !== null && Boolean(PARTS[selection.kind].internal)
@@ -155,93 +263,34 @@ export function LockerModel3D({ lockers, online, lastHeartbeatAt }: Props) {
     modelRef.current?.setXray(xray || internalSelected)
   }, [xray, internalSelected])
 
-  const part = selection ? PARTS[selection.kind] : null
-  const locker = selection?.instance ? lockers.find((l) => l.no === selection.instance) : undefined
-
   return (
     <div className="model3d">
       <div className="model3d-stage">
-        <div ref={hostRef} className="model3d-canvas" aria-label="Mô hình 3D tủ nguyên mẫu" />
-        <div className="model3d-hint">Kéo để xoay · cuộn để phóng to · bấm vào linh kiện</div>
-        <label className="model3d-xray">
-          <input
-            id="model-xray"
-            type="checkbox"
-            checked={xray}
-            onChange={(e) => setXray(e.target.checked)}
-          />
-          Nhìn xuyên vỏ tủ
-        </label>
+        <div ref={hostRef} className="model3d-canvas" aria-label="Mô hình 3D tủ nguyên mẫu, thao tác được" />
+        <div className="model3d-hint">
+          {selection
+            ? 'Bấm lần nữa vào linh kiện đang chọn để thao tác · kéo để xoay'
+            : 'Bấm vào linh kiện để zoom · kéo để xoay · cuộn để phóng to'}
+        </div>
+        <div className="model3d-tools">
+          <label className="model3d-xray" htmlFor="model-xray">
+            <input id="model-xray" type="checkbox" checked={xray} onChange={(e) => setXray(e.target.checked)} />
+            Nhìn xuyên vỏ
+          </label>
+          {selection && (
+            <button type="button" className="btn btn-sm" onClick={() => setSelection(null)}>
+              Xem toàn tủ
+            </button>
+          )}
+        </div>
       </div>
-
-      <aside className="model3d-side">
-        {part && selection ? (
-          <div className="part-info">
-            <div className="part-info-head">
-              <h3>
-                {part.name}
-                {selection.instance && <span className="part-instance">{selection.instance}</span>}
-              </h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelection(null)}>
-                Bỏ chọn
-              </button>
-            </div>
-            <p>{part.role}</p>
-            <dl className="kv">
-              <dt>Giao tiếp</dt>
-              <dd>{part.iface}</dd>
-              <dt>Số lượng</dt>
-              <dd>{part.count}</dd>
-              <dt>Trạng thái</dt>
-              <dd>
-                {locker ? (
-                  <>
-                    <span className={`pill st-pill-${locker.state}`}>{STATE_LABEL[locker.state]}</span>{' '}
-                    cửa {DOOR_LABEL[locker.door].toLowerCase()}
-                    {locker.endsAt && ` · ${remaining(locker.endsAt)}`}
-                  </>
-                ) : selection.kind === 'esp32' ? (
-                  online ? (
-                    `Online · heartbeat ${ago(lastHeartbeatAt)}`
-                  ) : (
-                    'Mất kết nối (nhận LWT)'
-                  )
-                ) : online ? (
-                  'Hoạt động bình thường'
-                ) : (
-                  'Không xác định vì thiết bị offline'
-                )}
-              </dd>
-            </dl>
-            {part.perLocker && !selection.instance && (
-              <p className="muted small">Bấm trực tiếp lên mô hình để chọn của từng ngăn A1 – A3.</p>
-            )}
-          </div>
-        ) : (
-          <div className="part-info empty">
-            <h3>Chọn một linh kiện</h3>
-            <p className="muted">
-              Bấm lên mô hình hoặc chọn trong danh sách. Linh kiện bên trong (khóa, micro-switch, load
-              cell) sẽ hiện khi bật nhìn xuyên.
-            </p>
-          </div>
-        )}
-
-        <ul className="part-list">
-          {PART_ORDER.map((kind) => (
-            <li key={kind}>
-              <button
-                type="button"
-                className={selection?.kind === kind ? 'part-btn active' : 'part-btn'}
-                onClick={() => setSelection(selection?.kind === kind && !selection.instance ? null : { kind })}
-              >
-                <span>{PARTS[kind].name}</span>
-                <small>×{PARTS[kind].count}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
+      <PartPanel
+        sim={sim}
+        snapshot={snapshot}
+        selection={selection}
+        onSelect={setSelection}
+        lastHeartbeatAt={lastHeartbeatAt}
+      />
     </div>
   )
 }

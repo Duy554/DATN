@@ -633,12 +633,22 @@ input[type='checkbox'] {
 /* ---------- 3D model ---------- */
 .model3d {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
+  align-items: start;
 }
-@media (max-width: 960px) {
+@media (max-width: 1200px) {
   .model3d {
     grid-template-columns: 1fr;
+  }
+  .model3d .model3d-stage {
+    position: relative;
+    top: auto;
+  }
+  .model3d .model3d-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
   }
 }
 .model3d-stage {
@@ -648,8 +658,12 @@ input[type='checkbox'] {
   background: radial-gradient(ellipse at 50% 35%, var(--surface), var(--surface-2));
   border: 1px solid var(--line);
 }
+.model3d-stage {
+  position: sticky;
+  top: 12px;
+}
 .model3d-canvas {
-  height: clamp(320px, 52vh, 520px);
+  height: clamp(360px, 62vh, 640px);
   width: 100%;
   touch-action: none;
 }
@@ -668,10 +682,15 @@ input[type='checkbox'] {
   padding: 2px 8px;
   pointer-events: none;
 }
-.model3d-xray {
+.model3d-tools {
   position: absolute;
   right: 12px;
   top: 10px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.model3d-xray {
   flex-direction: row;
   align-items: center;
   gap: 6px;
@@ -752,6 +771,144 @@ input[type='checkbox'] {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+/* ---------- Thử thao tác linh kiện ---------- */
+.tryit {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface);
+}
+.tryit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tryit h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sim-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.oled-preview {
+  background: #000000;
+  color: #7ff3ff;
+  font-family: var(--f-mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  border-radius: 6px;
+  padding: 6px 8px;
+  border: 3px solid #1e3a8a;
+  min-height: 84px;
+  white-space: pre;
+  overflow: hidden;
+}
+.oled-head {
+  color: #ffd23f;
+  font-weight: 700;
+  border-bottom: 1px solid #ffd23f;
+  margin-bottom: 2px;
+}
+.oled-qr {
+  color: #7ff3ff;
+  opacity: 0.8;
+}
+.sim-kv {
+  font-size: 0.82rem;
+  gap: 4px 10px;
+}
+.mini-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  max-width: 220px;
+  padding: 8px;
+  background: #16191d;
+  border-radius: 8px;
+}
+.key {
+  border: 0;
+  border-radius: 5px;
+  padding: 7px 0;
+  font-family: var(--f-mono);
+  font-weight: 600;
+  background: #2b8ce0;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.key-red {
+  background: #e0453a;
+}
+.key:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.sim-log {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.sim-log li {
+  border-left: 3px solid var(--idle);
+  padding-left: 6px;
+}
+.sim-log .mono {
+  color: var(--muted);
+}
+.sim-log-ok {
+  border-color: var(--ok) !important;
+}
+.sim-log-warn {
+  border-color: var(--warn) !important;
+}
+.sim-log-bad {
+  border-color: var(--bad) !important;
+}
+.parts-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+  padding: 4px 0;
+}
+.inline-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+}
+.rtc-clock {
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.i2c-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
 }
 
 /* ---------- Monitor (theo phác thảo) ---------- */
