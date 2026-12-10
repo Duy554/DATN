@@ -103,7 +103,7 @@ export const handlers = [
     const auth = authorize(['STAFF', 'ADMIN'])
     if (typeof auth !== 'string') return auth
     const rows = db.rentals
-      .map((r) => ({
+      .map(({ qrToken: _qrToken, ...r }) => ({
         ...r,
         paymentStatus: db.payments.find((p) => p.code === r.transferCode)?.status ?? 'PENDING',
       }))

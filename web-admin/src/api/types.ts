@@ -96,8 +96,11 @@ export interface Rental {
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'REFUNDED'
 
-/** Phiên thuê nhìn từ phía STAFF/ADMIN: kèm người thuê và trạng thái khoản thanh toán */
-export interface StaffRental extends Rental {
+/**
+ * Phiên thuê nhìn từ phía STAFF/ADMIN: kèm người thuê và trạng thái khoản thanh toán.
+ * Không có qrToken: mã mở tủ chỉ dành cho người thuê.
+ */
+export interface StaffRental extends Omit<Rental, 'qrToken'> {
   renter: string
   paymentStatus: PaymentStatus
 }
