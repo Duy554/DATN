@@ -96,6 +96,12 @@ export interface Rental {
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'REFUNDED'
 
+/** Phiên thuê nhìn từ phía STAFF/ADMIN: kèm người thuê và trạng thái khoản thanh toán */
+export interface StaffRental extends Rental {
+  renter: string
+  paymentStatus: PaymentStatus
+}
+
 export interface PaymentRecord {
   code: string
   rentalId: string

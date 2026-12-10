@@ -99,6 +99,18 @@ export const handlers = [
     return HttpResponse.json(lockers.map((l) => lockerView(l)))
   }),
 
+  http.get('/api/staff/rentals', () => {
+    const auth = authorize(['STAFF', 'ADMIN'])
+    if (typeof auth !== 'string') return auth
+    const rows = db.rentals
+      .map((r) => ({
+        ...r,
+        paymentStatus: db.payments.find((p) => p.code === r.transferCode)?.status ?? 'PENDING',
+      }))
+      .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime())
+    return HttpResponse.json(rows)
+  }),
+
   http.post('/api/staff/stations/:id/lockers/:no/emergency-open', async ({ params, request }) => {
     const auth = authorize(['STAFF', 'ADMIN'])
     if (typeof auth !== 'string') return auth

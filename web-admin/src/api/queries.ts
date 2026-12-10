@@ -13,6 +13,7 @@ import type {
   PaymentRecord,
   Quote,
   Rental,
+  StaffRental,
   Station,
   TrafficMessage,
   UserAccount,
@@ -111,6 +112,15 @@ export function useMyRentals() {
   return useQuery({
     queryKey: ['my-rentals'],
     queryFn: async () => (await api.get<Rental[]>('/api/rentals/me')).data,
+  })
+}
+
+/** STAFF/ADMIN tra cứu phiên thuê để hỗ trợ khách (mới nhất trước) */
+export function useStaffRentals() {
+  return useQuery({
+    queryKey: ['staff-rentals'],
+    queryFn: async () => (await api.get<StaffRental[]>('/api/staff/rentals')).data,
+    refetchInterval: mockPolling,
   })
 }
 

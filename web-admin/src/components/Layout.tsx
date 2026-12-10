@@ -15,6 +15,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: '/dashboard', label: 'Tổng quan', icon: 'dashboard', roles: ['STAFF', 'ADMIN'] },
   { to: '/monitor', label: 'Giám sát', icon: 'monitor', roles: ['STAFF', 'ADMIN'] },
+  { to: '/rentals', label: 'Tra cứu phiên thuê', icon: 'rentals', roles: ['STAFF', 'ADMIN'] },
   { to: '/payments', label: 'Thanh toán', icon: 'payments', roles: ['STAFF', 'ADMIN'] },
   { to: '/comm', label: 'Truyền thông', icon: 'comm', roles: ['STAFF', 'ADMIN'] },
   { to: '/admin/users', label: 'Người dùng', icon: 'users', roles: ['ADMIN'] },

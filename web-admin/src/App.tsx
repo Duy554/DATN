@@ -6,6 +6,7 @@ import { CommPage } from './pages/CommPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { MonitorPage } from './pages/MonitorPage.tsx'
+import { RentalsPage } from './pages/RentalsPage.tsx'
 import { PaymentsPage } from './pages/PaymentsPage.tsx'
 import { UsersPage } from './pages/UsersPage.tsx'
 import { BookPage } from './pages/user/BookPage.tsx'
@@ -29,6 +30,8 @@ export default function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/monitor" element={<MonitorPage />} />
         <Route path="/monitor/:stationId" element={<MonitorPage />} />
+        <Route path="/rentals" element={<RentalsPage />} />
+        <Route path="/rentals/:rentalId" element={<RentalsPage />} />
         <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/comm" element={<CommPage />} />
         <Route path="/comm/:stationId" element={<CommPage />} />
